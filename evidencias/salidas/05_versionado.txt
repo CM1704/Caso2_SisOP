@@ -1,0 +1,375 @@
+===============================================================
+  ACTIVIDAD 4 - VERSIONADO Y CICLO DE VIDA
+  Fecha: 2026-08-10T22:17:48-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  4.1 Estado inicial del repositorio de modelos
+----------------------------------------------------------------
+
+$ api GET http://localhost:9081/v2/models/clasificador
+{
+    "modelo": "clasificador",
+    "versiones_en_disco": [
+        1,
+        2
+    ],
+    "cargadas": [
+        {
+            "version": 1,
+            "mb_disco": 16.07,
+            "mb_rss_al_cargar": 24.1,
+            "ms_carga": 125.3,
+            "entrada": "entrada",
+            "salidas": [
+                "probabilidades",
+                "clase"
+            ],
+            "proveedores": [
+                "CPUExecutionProvider"
+            ],
+            "inferencias": 0
+        }
+    ],
+    "trafico": {},
+    "instancia": "inferencia1"
+}
+Estructura en disco (equivalente al model_repository de Triton):
+
+$ find /home/marin/Caso2_SisOP/modelos -maxdepth 3 | sort
+/home/marin/Caso2_SisOP/modelos
+/home/marin/Caso2_SisOP/modelos/clasificador
+/home/marin/Caso2_SisOP/modelos/clasificador/1
+/home/marin/Caso2_SisOP/modelos/clasificador/1/model.onnx
+/home/marin/Caso2_SisOP/modelos/clasificador/2
+/home/marin/Caso2_SisOP/modelos/clasificador/2/model.onnx
+/home/marin/Caso2_SisOP/modelos/clasificador/config.json
+
+----------------------------------------------------------------
+  4.2 Memoria antes de cargar la version 2
+----------------------------------------------------------------
+
+$ curl -s http://localhost:9081/metrics | grep -E 'memoria_rss_bytes|modelos_cargados'
+# TYPE ulis_modelos_cargados gauge
+ulis_modelos_cargados{instancia="inferencia1"} 1
+# TYPE ulis_memoria_rss_bytes gauge
+ulis_memoria_rss_bytes{instancia="inferencia1"} 114872320
+
+$ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' | head -n 4
+NAME                         MEM USAGE / LIMIT
+ia-inferencia1               68.18MiB / 1GiB
+ia-inferencia2               69.25MiB / 1GiB
+ia-proxy                     22.24MiB / 11.59GiB
+
+----------------------------------------------------------------
+  4.3 Cargar la version 2 en caliente, sin reiniciar el servicio
+----------------------------------------------------------------
+
+$ api POST http://localhost:9081/v2/repository/models/clasificador/versions/2/load
+{
+    "accion": "carga",
+    "modelo": "clasificador",
+    "version": 2,
+    "ms_carga": 175.4,
+    "mb_disco": 25.09,
+    "rss_antes_mb": 109.55,
+    "rss_despues_mb": 135.83,
+    "cargadas": [
+        1,
+        2
+    ]
+}
+
+$ api POST http://localhost:9082/v2/repository/models/clasificador/versions/2/load
+{
+    "accion": "carga",
+    "modelo": "clasificador",
+    "version": 2,
+    "ms_carga": 171.6,
+    "mb_disco": 25.09,
+    "rss_antes_mb": 109.27,
+    "rss_despues_mb": 135.47,
+    "cargadas": [
+        1,
+        2
+    ]
+}
+El servicio nunca dejo de responder:
+
+$ api GET http://localhost:9080/v2/health/ready
+{
+    "listo": true,
+    "instancia": "inferencia2",
+    "versiones": [
+        1,
+        2
+    ]
+}
+
+----------------------------------------------------------------
+  4.4 Memoria con DOS versiones cargadas simultaneamente
+----------------------------------------------------------------
+
+$ curl -s http://localhost:9081/metrics | grep -E 'memoria_rss_bytes|modelos_cargados'
+# TYPE ulis_modelos_cargados gauge
+ulis_modelos_cargados{instancia="inferencia1"} 2
+# TYPE ulis_memoria_rss_bytes gauge
+ulis_memoria_rss_bytes{instancia="inferencia1"} 142430208
+
+$ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' | head -n 4
+NAME                         MEM USAGE / LIMIT
+ia-inferencia1               94.41MiB / 1GiB
+ia-inferencia2               94.41MiB / 1GiB
+ia-proxy                     22.25MiB / 11.59GiB
+
+$ api GET http://localhost:9081/v2/models/clasificador
+{
+    "modelo": "clasificador",
+    "versiones_en_disco": [
+        1,
+        2
+    ],
+    "cargadas": [
+        {
+            "version": 1,
+            "mb_disco": 16.07,
+            "mb_rss_al_cargar": 24.1,
+            "ms_carga": 125.3,
+            "entrada": "entrada",
+            "salidas": [
+                "probabilidades",
+                "clase"
+            ],
+            "proveedores": [
+                "CPUExecutionProvider"
+            ],
+            "inferencias": 0
+        },
+        {
+            "version": 2,
+            "mb_disco": 25.09,
+            "mb_rss_al_cargar": 26.28,
+            "ms_carga": 175.4,
+            "entrada": "entrada",
+            "salidas": [
+                "probabilidades",
+                "clase"
+            ],
+            "proveedores": [
+                "CPUExecutionProvider"
+            ],
+            "inferencias": 0
+        }
+    ],
+    "trafico": {},
+    "instancia": "inferencia1"
+}
+
+----------------------------------------------------------------
+  4.5 Seleccion explicita de version por parte del cliente
+----------------------------------------------------------------
+
+$ api POST http://localhost:9080/v2/models/clasificador/versions/1/infer '{"inputs":[[5.1,3.5,1.4,0.2]]}'
+{
+    "modelo": "clasificador",
+    "version": 1,
+    "motor": "onnxruntime 1.23.0",
+    "instancia": "inferencia1",
+    "pid": 1,
+    "probabilidades": [
+        [
+            0.469774,
+            0.056399,
+            0.473827
+        ]
+    ],
+    "clases": [
+        2
+    ],
+    "lote_efectivo": 1,
+    "espera_cola_ms": 9.177,
+    "latencia_ms": 9.2
+}
+
+$ api POST http://localhost:9080/v2/models/clasificador/versions/2/infer '{"inputs":[[5.1,3.5,1.4,0.2]]}'
+{
+    "modelo": "clasificador",
+    "version": 2,
+    "motor": "onnxruntime 1.23.0",
+    "instancia": "inferencia2",
+    "pid": 1,
+    "probabilidades": [
+        [
+            0.776254,
+            0.026707,
+            0.197039
+        ]
+    ],
+    "clases": [
+        0
+    ],
+    "lote_efectivo": 1,
+    "espera_cola_ms": 10.061,
+    "latencia_ms": 10.083
+}
+Misma entrada, distinta salida: son dos artefactos distintos.
+
+----------------------------------------------------------------
+  4.6 Despliegue canary: 90 % a la version 1, 10 % a la version 2
+----------------------------------------------------------------
+
+$ api POST http://localhost:9081/v2/repository/models/clasificador/trafico '{"1":90,"2":10}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 90.0,
+        "2": 10.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+
+$ api POST http://localhost:9082/v2/repository/models/clasificador/trafico '{"1":90,"2":10}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 90.0,
+        "2": 10.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+
+Reparto real sobre 100 solicitudes sin version explicita:
+     45 inferencia2 v1
+     45 inferencia1 v1
+      5 inferencia2 v2
+      5 inferencia1 v2
+
+----------------------------------------------------------------
+  4.7 Promocion a la version 2 (100 % del trafico)
+----------------------------------------------------------------
+
+$ api POST http://localhost:9081/v2/repository/models/clasificador/trafico '{"1":0,"2":100}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 0.0,
+        "2": 100.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+
+$ api POST http://localhost:9082/v2/repository/models/clasificador/trafico '{"1":0,"2":100}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 0.0,
+        "2": 100.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+Reparto sobre 40 solicitudes:
+     20 inferencia2 v2
+     20 inferencia1 v2
+
+----------------------------------------------------------------
+  4.8 Rollback inmediato a la version 1
+----------------------------------------------------------------
+La version 1 sigue cargada en memoria, asi que el rollback es solo un
+cambio de enrutamiento: no hay que volver a leer pesos desde disco.
+
+$ api POST http://localhost:9081/v2/repository/models/clasificador/trafico '{"1":100,"2":0}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 100.0,
+        "2": 0.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+
+$ api POST http://localhost:9082/v2/repository/models/clasificador/trafico '{"1":100,"2":0}'
+{
+    "modelo": "clasificador",
+    "trafico": {
+        "1": 100.0,
+        "2": 0.0
+    },
+    "nota": "reparto aplicado a /infer sin version explicita"
+}
+Reparto sobre 40 solicitudes:
+     20 inferencia2 v1
+     20 inferencia1 v1
+
+----------------------------------------------------------------
+  4.9 Descargar la version 2 y liberar recursos
+----------------------------------------------------------------
+
+$ api POST http://localhost:9081/v2/repository/models/clasificador/versions/2/unload
+{
+    "accion": "descarga",
+    "modelo": "clasificador",
+    "version": 2,
+    "rss_antes_mb": 139.21,
+    "rss_despues_mb": 139.21,
+    "cargadas": [
+        1
+    ],
+    "nota": "el RSS puede no bajar de inmediato: al liberar la sesion el asignador de memoria conserva las paginas para reutilizarlas y no siempre las devuelve al kernel"
+}
+
+$ api POST http://localhost:9082/v2/repository/models/clasificador/versions/2/unload
+{
+    "accion": "descarga",
+    "modelo": "clasificador",
+    "version": 2,
+    "rss_antes_mb": 138.6,
+    "rss_despues_mb": 138.6,
+    "cargadas": [
+        1
+    ],
+    "nota": "el RSS puede no bajar de inmediato: al liberar la sesion el asignador de memoria conserva las paginas para reutilizarlas y no siempre las devuelve al kernel"
+}
+
+$ curl -s http://localhost:9081/metrics | grep -E 'memoria_rss_bytes|modelos_cargados|eventos_modelo'
+# TYPE ulis_modelos_cargados gauge
+ulis_modelos_cargados{instancia="inferencia1"} 1
+# TYPE ulis_memoria_rss_bytes gauge
+ulis_memoria_rss_bytes{instancia="inferencia1"} 145969152
+# TYPE ulis_eventos_modelo_total counter
+ulis_eventos_modelo_total{accion="carga",modelo="clasificador",version="1",instancia="inferencia1"} 1
+ulis_eventos_modelo_total{accion="carga",modelo="clasificador",version="2",instancia="inferencia1"} 1
+ulis_eventos_modelo_total{accion="descarga",modelo="clasificador",version="2",instancia="inferencia1"} 1
+
+$ api GET http://localhost:9081/v2/models/clasificador
+{
+    "modelo": "clasificador",
+    "versiones_en_disco": [
+        1,
+        2
+    ],
+    "cargadas": [
+        {
+            "version": 1,
+            "mb_disco": 16.07,
+            "mb_rss_al_cargar": 24.1,
+            "ms_carga": 125.3,
+            "entrada": "entrada",
+            "salidas": [
+                "probabilidades",
+                "clase"
+            ],
+            "proveedores": [
+                "CPUExecutionProvider"
+            ],
+            "inferencias": 66
+        }
+    ],
+    "trafico": {
+        "1": 100.0,
+        "2": 0.0
+    },
+    "instancia": "inferencia1"
+}
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/05_versionado.txt

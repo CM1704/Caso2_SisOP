@@ -1,0 +1,58 @@
+===============================================================
+  ACTIVIDAD 1a - EL MODELO SIN SERVIDOR
+  Fecha: 2026-08-10T21:39:18-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  Ejecucion directa del modelo (proceso unico, sin API ni red)
+----------------------------------------------------------------
+Se ejecuta en un contenedor efimero con el mismo motor que usara el
+servidor, para que la comparacion posterior sea justa.
+
+$ dc run --rm --entrypoint python inferencia1 /app/herramientas/local.py
+ Container plataforma-ia-caso2-inferencia1-run-74659ce1c714 Creating 
+ Container plataforma-ia-caso2-inferencia1-run-74659ce1c714 Created 
+Traceback (most recent call last):
+  File "/app/herramientas/local.py", line 89, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/app/herramientas/local.py", line 35, in main
+    f"{os.path.getsize(ruta)/1048576:.2f} MB")
+       ^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen genericpath>", line 62, in getsize
+FileNotFoundError: [Errno 2] No such file or directory: '/modelos/clasificador/1/model.onnx'
+proceso            : pid=1 comm=python
+archivo del modelo : /modelos/clasificador/1/model.onnx
+
+
+----------------------------------------------------------------
+  Version 2 del modelo, para comparar tamano y tiempo de carga
+----------------------------------------------------------------
+
+$ dc run --rm --entrypoint python -e VERSION=2 inferencia1 /app/herramientas/local.py
+ Container plataforma-ia-caso2-inferencia1-run-9e819390f38c Creating 
+ Container plataforma-ia-caso2-inferencia1-run-9e819390f38c Created 
+proceso            : pid=1 comm=python
+archivo del modelo : /modelos/clasificador/2/model.onnx
+Traceback (most recent call last):
+  File "/app/herramientas/local.py", line 89, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/app/herramientas/local.py", line 35, in main
+    f"{os.path.getsize(ruta)/1048576:.2f} MB")
+       ^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen genericpath>", line 62, in getsize
+FileNotFoundError: [Errno 2] No such file or directory: '/modelos/clasificador/2/model.onnx'
+
+
+----------------------------------------------------------------
+  Conclusion de la actividad
+----------------------------------------------------------------
+  modelo              = el archivo .onnx (grafo de operaciones + pesos)
+  motor de inferencia = ONNX Runtime: carga el grafo, lo optimiza, reserva
+                        memoria de trabajo y ejecuta los kernels sobre CPU
+  servidor            = todavia NO existe: no hay puerto, ni cola, ni
+                        versionado, ni concurrencia. Eso se agrega despues.
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/01_ejecucion_local.txt

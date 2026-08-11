@@ -1,0 +1,178 @@
+===============================================================
+  OBSERVABILIDAD
+  Fecha: 2026-08-10T22:18:43-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  Generar trafico para tener metricas frescas
+----------------------------------------------------------------
+
+$ python3 /home/marin/Caso2_SisOP/herramientas/carga.py --url http://localhost:9080 --niveles 4 --duracion 8
+Destino     : http://localhost:9080/v2/models/clasificador/infer
+Duracion    : 8 s por nivel
+
+  ejecutando concurrencia 4 ...
+
+| Concurrencia | Solicitudes | Latencia media (ms) | p95 (ms) | Throughput (req/s) | Lote efectivo medio | Errores |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 2356 | 13.52 | 16.02 | 294.1 | 2.00 | 0 |
+
+----------------------------------------------------------------
+  Metricas expuestas por el servidor (formato Prometheus)
+----------------------------------------------------------------
+
+$ curl -s http://localhost:9081/metrics
+# HELP ulis_solicitudes_total Solicitudes de inferencia
+# TYPE ulis_solicitudes_total counter
+ulis_solicitudes_total{modelo="clasificador",version="1",estado="ok",instancia="inferencia1"} 1311
+ulis_solicitudes_total{modelo="clasificador",version="2",estado="ok",instancia="inferencia1"} 25
+# HELP ulis_latencia_segundos Latencia de inferencia
+# TYPE ulis_latencia_segundos histogram
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.001"} 0
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.0025"} 0
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.005"} 1
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.01"} 1297
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.025"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.05"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.1"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.25"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="0.5"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="1.0"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="2.5"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="1",le="+Inf"} 1311
+ulis_latencia_segundos_sum{modelo="clasificador",version="1"} 9.969464
+ulis_latencia_segundos_count{modelo="clasificador",version="1"} 1311
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.001"} 0
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.0025"} 0
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.005"} 0
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.01"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.025"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.05"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.1"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.25"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="0.5"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="1.0"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="2.5"} 25
+ulis_latencia_segundos_bucket{modelo="clasificador",version="2",le="+Inf"} 25
+ulis_latencia_segundos_sum{modelo="clasificador",version="2"} 0.189820
+ulis_latencia_segundos_count{modelo="clasificador",version="2"} 25
+# TYPE ulis_lote_promedio gauge
+ulis_lote_promedio{instancia="inferencia1"} 1.7885
+# TYPE ulis_lotes_ejecutados_total counter
+ulis_lotes_ejecutados_total{instancia="inferencia1"} 747
+# TYPE ulis_espera_cola_segundos_promedio gauge
+ulis_espera_cola_segundos_promedio{instancia="inferencia1"} 0.007597
+# TYPE ulis_solicitudes_pendientes gauge
+ulis_solicitudes_pendientes{instancia="inferencia1"} 0
+# TYPE ulis_rechazos_total counter
+ulis_rechazos_total{instancia="inferencia1"} 0
+# TYPE ulis_modelos_cargados gauge
+ulis_modelos_cargados{instancia="inferencia1"} 1
+# TYPE ulis_memoria_rss_bytes gauge
+ulis_memoria_rss_bytes{instancia="inferencia1"} 149770240
+# TYPE ulis_proceso_pid gauge
+ulis_proceso_pid{instancia="inferencia1"} 1
+# TYPE ulis_eventos_modelo_total counter
+ulis_eventos_modelo_total{accion="carga",modelo="clasificador",version="1",instancia="inferencia1"} 1
+ulis_eventos_modelo_total{accion="carga",modelo="clasificador",version="2",instancia="inferencia1"} 1
+ulis_eventos_modelo_total{accion="descarga",modelo="clasificador",version="2",instancia="inferencia1"} 1
+
+----------------------------------------------------------------
+  Metricas de la segunda instancia (resumen)
+----------------------------------------------------------------
+
+$ curl -s http://localhost:9082/metrics | grep -E 'solicitudes_total|latencia_segundos_count|memoria_rss_bytes|lote_promedio'
+# HELP ulis_solicitudes_total Solicitudes de inferencia
+# TYPE ulis_solicitudes_total counter
+ulis_solicitudes_total{modelo="clasificador",version="1",estado="ok",instancia="inferencia2"} 1194
+ulis_latencia_segundos_count{modelo="clasificador",version="1"} 1194
+# TYPE ulis_lote_promedio gauge
+ulis_lote_promedio{instancia="inferencia2"} 1.9736
+# TYPE ulis_memoria_rss_bytes gauge
+ulis_memoria_rss_bytes{instancia="inferencia2"} 121163776
+
+----------------------------------------------------------------
+  Metricas de contenedor: CPU, RAM y limites (cgroups)
+----------------------------------------------------------------
+
+$ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}\t{{.PIDs}}'
+NAME                         CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+ia-inferencia1               1.98%     99.73MiB / 1GiB       9.74%     762kB / 784kB     0B / 61.4kB       41
+ia-inferencia2               1.89%     74.78MiB / 1GiB       7.30%     665kB / 672kB     0B / 0B           41
+ia-proxy                     0.09%     22.42MiB / 11.59GiB   0.19%     35MB / 37.6MB     0B / 0B           17
+wordpress-ha-lab-haproxy-1   0.14%     15.12MiB / 11.59GiB   0.13%     20MB / 3.75MB     0B / 0B           17
+wordpress-ha-lab-web1-1      8.04%     53.48MiB / 11.59GiB   0.45%     20.2MB / 27.6MB   36.7MB / 49.2kB   7
+wordpress-ha-lab-web2-1      8.10%     44.53MiB / 11.59GiB   0.38%     20.2MB / 27.6MB   19.1MB / 4.1kB    8
+wordpress-ha-lab-redis-1     0.74%     8.574MiB / 11.59GiB   0.07%     22.5kB / 11.8kB   10.9MB / 49.2kB   6
+wordpress-ha-lab-mariadb-1   2.33%     181.4MiB / 11.59GiB   1.53%     32.9MB / 36.4MB   50.8MB / 7.1MB    14
+
+----------------------------------------------------------------
+  Metricas de GPU
+----------------------------------------------------------------
+
+$ nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv
+name, utilization.gpu [%], memory.used [MiB], memory.total [MiB]
+NVIDIA GeForce RTX 4050 Laptop GPU, 4 %, 1249 MiB, 6141 MiB
+
+----------------------------------------------------------------
+  Latencia observada por el proxy (HAProxy)
+----------------------------------------------------------------
+
+$ curl -s 'http://localhost:9404/stats;csv' | cut -d, -f1,2,5,8,9,18 | column -s, -t | head -n 12
+# pxname               svname       scur  stot   bin      status
+api_inferencia         FRONTEND     0     30103  6196795  OPEN
+instancias_inferencia  inferencia1  0     14487  3020378  UP
+instancias_inferencia  inferencia2  0     14511  3025826  UP
+instancias_inferencia  BACKEND      0     30103  6196795  UP
+estadisticas           FRONTEND     1     7      540      OPEN
+estadisticas           BACKEND      0     0      540      UP
+
+----------------------------------------------------------------
+  Logs del servidor de inferencia
+----------------------------------------------------------------
+
+$ dc logs --tail 25 inferencia1
+ia-inferencia1  | INFO:     172.22.0.4:57950 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:57964 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:57980 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:57986 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:57988 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:57994 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58010 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58016 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58022 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58030 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58042 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58054 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58066 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58080 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58092 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58096 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58098 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58110 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58116 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58130 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58146 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58162 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58176 - "POST /v2/models/clasificador/infer HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.1:45156 - "GET /metrics HTTP/1.1" 200 OK
+ia-inferencia1  | INFO:     172.22.0.4:58178 - "GET /v2/health/ready HTTP/1.0" 200 OK
+
+----------------------------------------------------------------
+  Prometheus (perfil opcional)
+----------------------------------------------------------------
+Para levantarlo:  docker compose --profile observabilidad up -d prometheus
+Consulta luego:   http://localhost:9099/targets
+(Prometheus no esta levantado en este momento)
+
+----------------------------------------------------------------
+  Que metricas indican saturacion
+----------------------------------------------------------------
+  ulis_solicitudes_pendientes         -> crece = la cola no se vacia
+  ulis_espera_cola_segundos_promedio  -> crece mas rapido que el computo
+  ulis_lote_promedio cerca del maximo -> el batcher ya no puede absorber mas
+  latencia p95 subiendo con throughput plano -> punto de saturacion
+  %CPU en el limite del cgroup        -> falta capacidad, no falta software
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/07_observabilidad.txt

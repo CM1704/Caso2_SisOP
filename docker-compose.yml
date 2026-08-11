@@ -1,0 +1,106 @@
+name: plataforma-ia-caso2
+
+# Puertos elegidos para NO chocar con los otros trabajos del curso:
+#   803 / 8404    -> Taller 2 y Laboratorio 3 (WordPress HA)
+#   18080 / 18404 -> proyecto CacheProxy
+#   9080 / 9404 / 9081 / 9082 / 9181 / 9182 / 9099 -> este caso
+
+x-servidor-comun: &servidor-comun
+  build:
+    context: .
+    dockerfile: servidor/Dockerfile
+  image: ulis-inferencia:1.0
+  restart: unless-stopped
+  volumes:
+    # Repositorio de modelos en solo lectura: el servidor sirve modelos,
+    # no los modifica. Minimo privilegio sobre el almacenamiento.
+    - ./modelos:/modelos:ro
+  networks:
+    - iared
+  # Cuotas de recursos: hacen visible el papel de los cgroups y evitan que
+  # una instancia consuma toda la maquina durante las pruebas de carga.
+  deploy:
+    resources:
+      limits:
+        cpus: "${CPUS_POR_INSTANCIA:-2.0}"
+        memory: "${RAM_POR_INSTANCIA:-1g}"
+
+services:
+  inferencia1:
+    <<: *servidor-comun
+    container_name: ia-inferencia1
+    environment:
+      INSTANCIA: inferencia1
+      MODELOS_DIR: /modelos
+      VERSIONES_INICIALES: "${VERSIONES_INICIALES:-1}"
+      BATCHING: "${BATCHING:-on}"
+      LOTE_MAXIMO: "${LOTE_MAXIMO:-16}"
+      ESPERA_MAXIMA_MS: "${ESPERA_MAXIMA_MS:-5}"
+      HILOS_MOTOR: "${HILOS_MOTOR:-1}"
+      GRPC_PUERTO: "9181"
+      API_KEY: "${API_KEY:-}"
+      LIMITE_RPS: "${LIMITE_RPS:-0}"
+    ports:
+      - "9081:9081"   # HTTP directo a la instancia 1
+      - "9181:9181"   # gRPC directo a la instancia 1
+
+  inferencia2:
+    <<: *servidor-comun
+    container_name: ia-inferencia2
+    environment:
+      INSTANCIA: inferencia2
+      MODELOS_DIR: /modelos
+      VERSIONES_INICIALES: "${VERSIONES_INICIALES:-1}"
+      BATCHING: "${BATCHING:-on}"
+      LOTE_MAXIMO: "${LOTE_MAXIMO:-16}"
+      ESPERA_MAXIMA_MS: "${ESPERA_MAXIMA_MS:-5}"
+      HILOS_MOTOR: "${HILOS_MOTOR:-1}"
+      GRPC_PUERTO: "9181"
+      API_KEY: "${API_KEY:-}"
+      LIMITE_RPS: "${LIMITE_RPS:-0}"
+    ports:
+      - "9082:9081"   # HTTP directo a la instancia 2
+      - "9182:9181"   # gRPC directo a la instancia 2
+
+  proxy:
+    image: haproxy:3.2-alpine
+    container_name: ia-proxy
+    restart: unless-stopped
+    depends_on:
+      - inferencia1
+      - inferencia2
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "9080:9080"   # entrada unica a la plataforma
+      - "9404:9404"   # estadisticas y health checks
+    networks:
+      - iared
+
+  # Genera el repositorio de modelos. Perfil aparte: no corre con "up".
+  # Es el unico componente con permiso de escritura sobre ./modelos.
+  generador:
+    image: ulis-inferencia:1.0
+    profiles: ["herramientas"]
+    volumes:
+      - ./modelos:/modelos:rw
+    environment:
+      MODELOS_DIR: /modelos
+    networks:
+      - iared
+    command: ["python", "/app/herramientas/crear_modelos.py"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: ia-prometheus
+    profiles: ["observabilidad"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9099:9090"
+    networks:
+      - iared
+
+networks:
+  iared:
+    driver: bridge

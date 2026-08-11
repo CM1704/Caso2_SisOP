@@ -1,0 +1,11 @@
+{
+  "nombre": "clasificador",
+  "plataforma": "onnxruntime_onnx",
+  "entrada":  { "nombre": "entrada", "tipo": "FP32", "forma": [-1, 4] },
+  "salidas": [
+    { "nombre": "probabilidades", "tipo": "FP32",  "forma": [-1, 3] },
+    { "nombre": "clase",          "tipo": "INT64", "forma": [-1] }
+  ],
+  "politica_version": "ultima",
+  "batching_dinamico": { "lote_maximo": 16, "espera_maxima_ms": 5 }
+}

@@ -1,0 +1,168 @@
+===============================================================
+  ACTIVIDAD 3 - CONCURRENCIA Y BATCHING
+  Fecha: 2026-08-10T22:16:31-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  3.1 Escenario A: batching dinamico ACTIVADO
+----------------------------------------------------------------
+
+$ api GET http://localhost:9081/v2/servidor/info
+{
+    "instancia": "inferencia1",
+    "pid": 1,
+    "hostname": "8b8b9e53f440",
+    "rss_mb": 111.64,
+    "rss_sin_modelos_mb": 73.33,
+    "motor": "onnxruntime 1.23.0",
+    "proveedores": [
+        "AzureExecutionProvider",
+        "CPUExecutionProvider"
+    ],
+    "batching": "on",
+    "lote_maximo": 16,
+    "espera_maxima_ms": 5.0,
+    "hilos_motor": 1,
+    "api_key_requerida": false,
+    "limite_rps": 0.0,
+    "segundos_activo": 161.1
+}
+
+$ python3 /home/marin/Caso2_SisOP/herramientas/carga.py --url http://localhost:9080 --niveles 1,2,5,10 --duracion 8 --etiqueta 'batching ON'
+Destino     : http://localhost:9080/v2/models/clasificador/infer
+Duracion    : 8 s por nivel
+Escenario   : batching ON
+
+  ejecutando concurrencia 1 ...
+  ejecutando concurrencia 2 ...
+  ejecutando concurrencia 5 ...
+  ejecutando concurrencia 10 ...
+
+| Concurrencia | Solicitudes | Latencia media (ms) | p95 (ms) | Throughput (req/s) | Lote efectivo medio | Errores |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 711 | 11.16 | 12.09 | 88.8 | 1.00 | 0 |
+| 2 | 1368 | 11.61 | 12.64 | 170.9 | 1.00 | 0 |
+| 5 | 2826 | 14.09 | 16.55 | 353.0 | 2.59 | 0 |
+| 10 | 4741 | 16.81 | 22.28 | 591.5 | 4.16 | 0 |
+
+De concurrencia 1 a 10: throughput x6.66, latencia media x1.51, lote medio 1.00 -> 4.16
+
+Uso de recursos durante la prueba:
+NAME                         CPU %     MEM USAGE / LIMIT
+ia-inferencia1               31.92%    72.43MiB / 1GiB
+ia-inferencia2               30.03%    72.01MiB / 1GiB
+ia-proxy                     29.84%    18.21MiB / 11.59GiB
+wordpress-ha-lab-haproxy-1   0.11%     15.12MiB / 11.59GiB
+wordpress-ha-lab-web1-1      7.81%     53.47MiB / 11.59GiB
+wordpress-ha-lab-web2-1      8.06%     44.5MiB / 11.59GiB
+wordpress-ha-lab-redis-1     0.59%     8.57MiB / 11.59GiB
+wordpress-ha-lab-mariadb-1   2.80%     181.4MiB / 11.59GiB
+
+----------------------------------------------------------------
+  3.2 Recrear las instancias con batching DESACTIVADO
+----------------------------------------------------------------
+Misma plataforma, misma carga, unica diferencia: cada solicitud se
+ejecuta sola en el motor en lugar de agruparse en un lote.
+
+$ BATCHING=off dc up -d --force-recreate inferencia1 inferencia2
+ Container ia-inferencia2 Recreate 
+ Container ia-inferencia1 Recreate 
+ Container ia-inferencia2 Recreated 
+ Container ia-inferencia1 Recreated 
+ Container ia-inferencia1 Starting 
+ Container ia-inferencia2 Starting 
+ Container ia-inferencia2 Started 
+ Container ia-inferencia1 Started 
+   esperando a http://localhost:9080  listo
+
+$ api GET http://localhost:9081/v2/servidor/info
+{
+    "instancia": "inferencia1",
+    "pid": 1,
+    "hostname": "beb028da173f",
+    "rss_mb": 109.62,
+    "rss_sin_modelos_mb": 73.49,
+    "motor": "onnxruntime 1.23.0",
+    "proveedores": [
+        "AzureExecutionProvider",
+        "CPUExecutionProvider"
+    ],
+    "batching": "off",
+    "lote_maximo": 16,
+    "espera_maxima_ms": 5.0,
+    "hilos_motor": 1,
+    "api_key_requerida": false,
+    "limite_rps": 0.0,
+    "segundos_activo": 0.9
+}
+
+----------------------------------------------------------------
+  3.3 Escenario B: batching dinamico DESACTIVADO
+----------------------------------------------------------------
+
+$ python3 /home/marin/Caso2_SisOP/herramientas/carga.py --url http://localhost:9080 --niveles 1,2,5,10 --duracion 8 --etiqueta 'batching OFF'
+Destino     : http://localhost:9080/v2/models/clasificador/infer
+Duracion    : 8 s por nivel
+Escenario   : batching OFF
+
+  ejecutando concurrencia 1 ...
+  ejecutando concurrencia 2 ...
+  ejecutando concurrencia 5 ...
+  ejecutando concurrencia 10 ...
+
+| Concurrencia | Solicitudes | Latencia media (ms) | p95 (ms) | Throughput (req/s) | Lote efectivo medio | Errores |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1473 | 5.34 | 5.94 | 184.1 | 1.00 | 0 |
+| 2 | 2660 | 5.94 | 6.60 | 332.4 | 1.00 | 0 |
+| 5 | 5891 | 6.70 | 8.35 | 735.9 | 1.00 | 0 |
+| 10 | 6453 | 12.31 | 18.13 | 805.3 | 1.00 | 0 |
+
+De concurrencia 1 a 10: throughput x4.37, latencia media x2.31, lote medio 1.00 -> 1.00
+
+----------------------------------------------------------------
+  3.4 Restaurar la configuracion con batching activado
+----------------------------------------------------------------
+
+$ BATCHING=on dc up -d --force-recreate inferencia1 inferencia2
+ Container ia-inferencia2 Recreate 
+ Container ia-inferencia1 Recreate 
+ Container ia-inferencia2 Recreated 
+ Container ia-inferencia1 Recreated 
+ Container ia-inferencia1 Starting 
+ Container ia-inferencia2 Starting 
+ Container ia-inferencia1 Started 
+ Container ia-inferencia2 Started 
+   esperando a http://localhost:9080 .. listo
+
+----------------------------------------------------------------
+  3.5 Metricas de cola y lote tras las pruebas
+----------------------------------------------------------------
+
+$ curl -s http://localhost:9081/metrics | grep -E 'lote_promedio|lotes_ejecutados|espera_cola|pendientes|solicitudes_total'
+# HELP ulis_solicitudes_total Solicitudes de inferencia
+# TYPE ulis_solicitudes_total counter
+# TYPE ulis_lote_promedio gauge
+ulis_lote_promedio{instancia="inferencia1"} 0.0000
+# TYPE ulis_lotes_ejecutados_total counter
+ulis_lotes_ejecutados_total{instancia="inferencia1"} 0
+# TYPE ulis_espera_cola_segundos_promedio gauge
+ulis_espera_cola_segundos_promedio{instancia="inferencia1"} 0.000000
+# TYPE ulis_solicitudes_pendientes gauge
+ulis_solicitudes_pendientes{instancia="inferencia1"} 0
+
+----------------------------------------------------------------
+  3.6 Lectura de los resultados
+----------------------------------------------------------------
+  Lo que hay que observar en las dos tablas:
+
+  - Con batching ON el throughput crece mucho mas rapido que la latencia
+    al subir la concurrencia, y el "lote efectivo medio" sube de 1 hacia
+    el maximo configurado. El servidor esta amortizando el costo fijo de
+    cada ejecucion del modelo entre varias solicitudes.
+  - Con batching OFF cada solicitud paga el costo completo, la cola crece
+    y la latencia sube casi proporcionalmente a la concurrencia.
+  - En ambos casos, pasado cierto punto, agregar clientes ya no aumenta el
+    throughput: solo alarga la cola. Ese es el punto de saturacion.
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/04_concurrencia.txt

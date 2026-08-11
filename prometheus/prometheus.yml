@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: inferencia
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["inferencia1:9081", "inferencia2:9081"]
+        labels:
+          plataforma: caso2-ulatina

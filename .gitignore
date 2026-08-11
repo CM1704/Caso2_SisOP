@@ -1,0 +1,8 @@
+# Los modelos se generan con: docker compose run --rm generador
+# No se versionan binarios de decenas de MB.
+modelos/**/*.onnx
+__pycache__/
+*.pyc
+servidor/inferencia_pb2.py
+servidor/inferencia_pb2_grpc.py
+*.tmp

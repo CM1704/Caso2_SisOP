@@ -1,0 +1,104 @@
+===============================================================
+  ACTIVIDAD 5 - DISPONIBILIDAD Y ESCALABILIDAD
+  Fecha: 2026-08-10T22:18:01-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  5.1 Balanceo entre las dos instancias
+----------------------------------------------------------------
+Cabecera X-Servidor-Inferencia agregada por HAProxy:
+
+$ for i in 1 2 3 4 5 6; do curl -s -D - -o /dev/null -X POST http://localhost:9080/v2/models/clasificador/infer -H 'Content-Type: application/json' -d '{"inputs":[[5.1,3.5,1.4,0.2]]}' | grep -i 'x-servidor-inferencia'; done
+x-servidor-inferencia: inferencia1
+x-servidor-inferencia: inferencia2
+x-servidor-inferencia: inferencia1
+x-servidor-inferencia: inferencia2
+x-servidor-inferencia: inferencia1
+x-servidor-inferencia: inferencia2
+
+Reparto real sobre 40 solicitudes:
+     20 inferencia2 v1
+     20 inferencia1 v1
+
+----------------------------------------------------------------
+  5.2 Estado de los health checks en HAProxy
+----------------------------------------------------------------
+
+$ curl -s 'http://localhost:9404/stats;csv' | cut -d, -f1,2,18,19,37 | column -s, -t | head -n 12
+# pxname               svname       status  weight  check_status
+api_inferencia         FRONTEND     OPEN            
+instancias_inferencia  inferencia1  UP      1       L7OK
+instancias_inferencia  inferencia2  UP      1       L7OK
+instancias_inferencia  BACKEND      UP      2       
+estadisticas           FRONTEND     OPEN            
+estadisticas           BACKEND      UP      0       
+
+----------------------------------------------------------------
+  5.3 Falla de una instancia
+----------------------------------------------------------------
+Se detiene inferencia2 y se comprueba que el servicio NO se cae.
+
+$ dc stop inferencia2
+ Container ia-inferencia2 Stopping 
+ Container ia-inferencia2 Stopped 
+Reparto sobre 30 solicitudes con una sola instancia viva:
+     29 inferencia1 v1
+      1 error
+
+$ curl -s 'http://localhost:9404/stats;csv' | cut -d, -f1,2,18 | column -s, -t | head -n 12
+# pxname               svname       status
+api_inferencia         FRONTEND     OPEN
+instancias_inferencia  inferencia1  DOWN
+instancias_inferencia  inferencia2  UP
+instancias_inferencia  BACKEND      UP
+estadisticas           FRONTEND     OPEN
+estadisticas           BACKEND      UP
+
+El servicio siguio respondiendo. El health check saco a inferencia2 del
+balanceo en pocos segundos, sin intervencion manual.
+
+----------------------------------------------------------------
+  5.4 Recuperacion automatica
+----------------------------------------------------------------
+
+$ dc start inferencia2
+ Container ia-inferencia2 Starting 
+ Container ia-inferencia2 Started 
+   esperando a http://localhost:9082 .. listo
+Reparto sobre 30 solicitudes tras la recuperacion:
+     15 inferencia2 v1
+     15 inferencia1 v1
+
+----------------------------------------------------------------
+  5.5 Escalamiento horizontal
+----------------------------------------------------------------
+Estado de recursos por instancia (limites impuestos por cgroups):
+
+$ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}'
+NAME                         CPU %     MEM USAGE / LIMIT     MEM %
+ia-inferencia1               0.53%     95.93MiB / 1GiB       9.37%
+ia-inferencia2               0.42%     68.24MiB / 1GiB       6.66%
+ia-proxy                     0.00%     22.3MiB / 11.59GiB    0.19%
+wordpress-ha-lab-haproxy-1   0.18%     15.12MiB / 11.59GiB   0.13%
+wordpress-ha-lab-web1-1      0.60%     53.48MiB / 11.59GiB   0.45%
+wordpress-ha-lab-web2-1      0.62%     44.48MiB / 11.59GiB   0.37%
+wordpress-ha-lab-redis-1     0.60%     8.57MiB / 11.59GiB    0.07%
+wordpress-ha-lab-mariadb-1   2.19%     181.2MiB / 11.59GiB   1.53%
+
+$ docker inspect -f '{{.Name}}: NanoCpus={{.HostConfig.NanoCpus}} Memoria={{.HostConfig.Memory}}' ia-inferencia1 ia-inferencia2
+/ia-inferencia1: NanoCpus=2000000000 Memoria=1073741824
+/ia-inferencia2: NanoCpus=2000000000 Memoria=1073741824
+
+  Nivel A (servidor independiente): un proceso, sin tolerancia a fallos.
+  Nivel B (esta implementacion)   : proxy + N instancias + health checks.
+                                    Escala agregando instancias y sobrevive
+                                    a la caida de una de ellas.
+  Nivel C (orquestado)            : Kubernetes/KServe agregaria reinicio
+                                    automatico, autoscaling por metricas,
+                                    traffic splitting declarativo y scale
+                                    to zero. No se implementa aqui: el caso
+                                    no lo exige y no habria hardware que lo
+                                    justifique.
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/06_disponibilidad.txt

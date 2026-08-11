@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package inferencia;
+
+// Mismo modelo, mismo motor, otro protocolo de transporte.
+// Sirve para comparar HTTP/JSON (texto, una conexion por solicitud por
+// defecto) contra gRPC (HTTP/2, binario, conexion persistente y multiplexada).
+service ServicioInferencia {
+  rpc Vivo       (Vacio)               returns (EstadoServidor);
+  rpc Metadatos  (SolicitudModelo)     returns (RespuestaMetadatos);
+  rpc Inferir    (SolicitudInferencia) returns (RespuestaInferencia);
+}
+
+message Vacio {}
+
+message EstadoServidor {
+  bool   vivo      = 1;
+  string instancia = 2;
+  int32  pid       = 3;
+  string motor     = 4;
+}
+
+message SolicitudModelo {
+  string modelo = 1;
+}
+
+message RespuestaMetadatos {
+  string modelo             = 1;
+  repeated int32 cargadas   = 2;
+  string detalle_json       = 3;
+}
+
+message Fila {
+  repeated float valores = 1;
+}
+
+message SolicitudInferencia {
+  string modelo         = 1;
+  int32  version        = 2;   // 0 = usar la politica del servidor
+  repeated Fila entradas = 3;
+}
+
+message RespuestaInferencia {
+  string modelo                 = 1;
+  int32  version                = 2;
+  string instancia              = 3;
+  repeated Fila probabilidades  = 4;
+  repeated int64 clases         = 5;
+  int32  lote_efectivo          = 6;
+  double latencia_ms            = 7;
+  double espera_cola_ms         = 8;
+}

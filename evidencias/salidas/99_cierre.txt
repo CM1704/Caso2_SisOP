@@ -1,0 +1,85 @@
+===============================================================
+  CIERRE DEL CASO
+  Fecha: 2026-08-10T22:19:11-06:00
+  Host : TUF   Usuario: marin
+===============================================================
+
+----------------------------------------------------------------
+  Estado final de la plataforma
+----------------------------------------------------------------
+
+$ dc ps
+NAME             IMAGE                 COMMAND                  SERVICE       CREATED          STATUS                            PORTS
+ia-inferencia1   ulis-inferencia:1.0   "uvicorn app:app --h…"   inferencia1   6 seconds ago    Up 4 seconds (health: starting)   0.0.0.0:9081->9081/tcp, [::]:9081->9081/tcp, 0.0.0.0:9181->9181/tcp, [::]:9181->9181/tcp
+ia-inferencia2   ulis-inferencia:1.0   "uvicorn app:app --h…"   inferencia2   6 seconds ago    Up 4 seconds (health: starting)   0.0.0.0:9082->9081/tcp, [::]:9082->9081/tcp, 0.0.0.0:9182->9181/tcp, [::]:9182->9181/tcp
+ia-proxy         haproxy:3.2-alpine    "docker-entrypoint.s…"   proxy         39 minutes ago   Up 39 minutes                     0.0.0.0:9080->9080/tcp, [::]:9080->9080/tcp, 0.0.0.0:9404->9404/tcp, [::]:9404->9404/tcp
+
+$ api GET http://localhost:9080/v2/health/ready
+{
+    "listo": true,
+    "instancia": "inferencia1",
+    "versiones": [
+        1
+    ]
+}
+
+$ api GET http://localhost:9080/v2/models
+{
+    "modelos": [
+        {
+            "nombre": "clasificador",
+            "versiones_en_disco": [
+                1,
+                2
+            ],
+            "versiones_cargadas": [
+                1
+            ],
+            "trafico": {}
+        }
+    ]
+}
+
+----------------------------------------------------------------
+  Los otros trabajos del curso no fueron afectados
+----------------------------------------------------------------
+
+$ ss -ltnp 2>/dev/null | grep -E ':(803|8404|18080|18404)\b' || echo '(esos puertos no estan en uso en este momento; este caso nunca los ocupo)'
+LISTEN 0      4096          0.0.0.0:803        0.0.0.0:*          
+LISTEN 0      4096          0.0.0.0:8404       0.0.0.0:*          
+LISTEN 0      4096             [::]:803           [::]:*          
+LISTEN 0      4096             [::]:8404          [::]:*          
+
+$ docker ps --format 'table {{.Names}}\t{{.Ports}}'
+NAMES                        PORTS
+ia-inferencia2               0.0.0.0:9082->9081/tcp, [::]:9082->9081/tcp, 0.0.0.0:9182->9181/tcp, [::]:9182->9181/tcp
+ia-inferencia1               0.0.0.0:9081->9081/tcp, [::]:9081->9081/tcp, 0.0.0.0:9181->9181/tcp, [::]:9181->9181/tcp
+ia-proxy                     0.0.0.0:9080->9080/tcp, [::]:9080->9080/tcp, 0.0.0.0:9404->9404/tcp, [::]:9404->9404/tcp
+wordpress-ha-lab-haproxy-1   0.0.0.0:8404->8404/tcp, [::]:8404->8404/tcp, 0.0.0.0:803->80/tcp, [::]:803->80/tcp
+wordpress-ha-lab-web1-1      80/tcp
+wordpress-ha-lab-web2-1      80/tcp
+wordpress-ha-lab-redis-1     6379/tcp
+wordpress-ha-lab-mariadb-1   3306/tcp
+
+----------------------------------------------------------------
+  Resumen de evidencias
+----------------------------------------------------------------
+
+$ ls -1 /home/marin/Caso2_SisOP/evidencias/salidas
+00_preparacion.txt
+01_ejecucion_local.txt
+02_publicacion.txt
+03_comunicacion.txt
+04_concurrencia.txt
+05_versionado.txt
+06_disponibilidad.txt
+07_observabilidad.txt
+08_seguridad.txt
+99_cierre.txt
+
+Para detener la plataforma:
+   cd /home/marin/Caso2_SisOP && docker compose down
+Para detener y borrar tambien la imagen construida:
+   cd /home/marin/Caso2_SisOP && docker compose down --rmi local
+
+[OK] Evidencia guardada en: /home/marin/Caso2_SisOP/evidencias/salidas/99_cierre.txt

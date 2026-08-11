@@ -1,0 +1,5 @@
+modelos/
+evidencias/
+.git/
+**/__pycache__/
+*.md
